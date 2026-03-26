@@ -14,4 +14,7 @@ crossterm = "0.28"
 git2 = { version = "0.19", features = ["vendored-openssl"] }
 ignore = "0.4"
 anyhow = "1"
-syntect = { version = "5.2", default-features = false, features = ["default-syntaxes", "default-themes", "parsing", "regex-fancy"] }
+syntect = { version = "5.2", default-features = false, features = ["parsing", "regex-fancy"] }
+two-face = { version = "0.4", default-features = false, features = ["syntect-default-fancy"] }
+ratatui-image = { version = "9.0", default-features = false, features = ["crossterm", "image-defaults"] }
+image = "0.25"

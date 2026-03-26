@@ -1,4 +1,5 @@
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use ratatui_image::picker::Picker;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -39,6 +40,7 @@ pub struct App {
     file_tree: FileTree,
     preview: PreviewCache,
     highlight: HighlightAssets,
+    picker: Picker,
     pub snapshot: Option<RepoSnapshot>,
     pub git_panel: GitPanelState,
     pub preview_viewport_height: usize,
@@ -49,7 +51,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(workspace: Workspace, file_tree: FileTree, highlight: HighlightAssets) -> Self {
+    pub fn new(workspace: Workspace, file_tree: FileTree, highlight: HighlightAssets, picker: Picker) -> Self {
         let snapshot = if let Workspace::GitRepo { ref repo, .. } = workspace {
             git::load_snapshot(repo).ok()
         } else {
@@ -65,6 +67,7 @@ impl App {
             file_tree,
             preview: PreviewCache::empty(),
             highlight,
+            picker,
             snapshot,
             git_panel: GitPanelState::new(),
             preview_viewport_height: 40,
@@ -201,7 +204,7 @@ impl App {
         }
         self.file_tree.ensure_visible(self.sidebar_viewport_height);
         self.preview
-            .update_file_content(&self.selection, &self.workspace, &self.highlight);
+            .update_file_content(&self.selection, &self.workspace, &self.highlight, &self.picker);
     }
 
     pub fn select_tree_entry(&mut self, index: usize) {
@@ -381,7 +384,7 @@ impl App {
         if self.active_tab == SidebarTab::Explorer {
             self.preview.check_file_changed(&self.workspace);
             self.preview
-                .update_file_content(&self.selection, &self.workspace, &self.highlight);
+                .update_file_content(&self.selection, &self.workspace, &self.highlight, &self.picker);
         }
     }
 
@@ -453,7 +456,7 @@ mod tests {
             expanded: true,
             children: vec![],
         };
-        App::new(ws, FileTree::new(root), HighlightAssets::new())
+        App::new(ws, FileTree::new(root), HighlightAssets::new(), Picker::halfblocks())
     }
 
     fn app_with_file() -> App {
@@ -475,7 +478,7 @@ mod tests {
                 children: vec![],
             }],
         };
-        App::new(ws, FileTree::new(root), HighlightAssets::new())
+        App::new(ws, FileTree::new(root), HighlightAssets::new(), Picker::halfblocks())
     }
 
     #[test]

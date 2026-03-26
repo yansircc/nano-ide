@@ -105,6 +105,19 @@ fn build_node(path: &Path, ws_rel: &str, is_root: bool) -> anyhow::Result<FileNo
     }
 }
 
+/// Check if a file is an image based on its extension.
+pub fn is_image(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    matches!(
+        ext.as_str(),
+        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "ico" | "tiff" | "tif"
+    )
+}
+
 /// Read file content as string.
 /// Caps at 1MB to avoid loading huge files into memory.
 /// Returns error for binary/unreadable files.

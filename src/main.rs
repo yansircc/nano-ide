@@ -71,10 +71,15 @@ fn main() -> anyhow::Result<()> {
     let file_tree = files::build_file_tree(workspace.root())?;
     let highlight = crate::highlight::HighlightAssets::new();
 
+    // Query terminal capabilities BEFORE entering alternate screen.
+    // from_query_stdio sends escape sequences that only work in normal mode.
+    let picker = ratatui_image::picker::Picker::from_query_stdio()
+        .unwrap_or_else(|_| ratatui_image::picker::Picker::halfblocks());
+
     let mut guard = TerminalGuard::new();
     let mut terminal = guard.init()?;
 
-    run(&mut terminal, workspace, file_tree, highlight)
+    run(&mut terminal, workspace, file_tree, highlight, picker)
 }
 
 fn run(
@@ -82,8 +87,9 @@ fn run(
     workspace: Workspace,
     file_tree: crate::model::file_tree::FileTree,
     highlight: crate::highlight::HighlightAssets,
+    picker: ratatui_image::picker::Picker,
 ) -> anyhow::Result<()> {
-    let mut app = App::new(workspace, file_tree, highlight);
+    let mut app = App::new(workspace, file_tree, highlight, picker);
     let events = EventHandler::new(Duration::from_millis(250));
 
     loop {

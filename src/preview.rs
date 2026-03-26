@@ -1,5 +1,9 @@
-use ratatui::text::Line;
+use std::path::Path;
 use std::time::SystemTime;
+
+use ratatui::text::Line;
+use ratatui_image::picker::Picker;
+use ratatui_image::protocol::StatefulProtocol;
 
 use crate::files;
 use crate::highlight::HighlightAssets;
@@ -10,6 +14,7 @@ use crate::model::workspace::Workspace;
 enum PreviewMode {
     FileContent,
     Diff,
+    Image,
 }
 
 pub struct DiffRow {
@@ -23,6 +28,7 @@ pub struct PreviewCache {
     cached_mtime: Option<SystemTime>,
     pub lines: Vec<Line<'static>>,
     pub diff_rows: Vec<DiffRow>,
+    pub image_state: Option<StatefulProtocol>,
     pub scroll: usize,
     pub total_lines: usize,
 }
@@ -35,6 +41,7 @@ impl PreviewCache {
             cached_mtime: None,
             lines: Vec::new(),
             diff_rows: Vec::new(),
+            image_state: None,
             scroll: 0,
             total_lines: 0,
         }
@@ -45,13 +52,17 @@ impl PreviewCache {
         selection: &Selection,
         workspace: &Workspace,
         assets: &HighlightAssets,
+        picker: &Picker,
     ) {
         let current = selection.ws_path();
         let cached = self.cached_for.as_ref();
         if current == cached && self.cached_mode == PreviewMode::FileContent {
             return;
         }
-        self.load_file(selection, workspace, assets);
+        if current == cached && self.cached_mode == PreviewMode::Image {
+            return;
+        }
+        self.load_file(selection, workspace, assets, picker);
     }
 
     pub fn load_diff(&mut self, ws_path: &WsPath, diff_text: &str) {
@@ -120,6 +131,7 @@ impl PreviewCache {
         self.total_lines = rows.len();
         self.diff_rows = rows;
         self.lines.clear();
+        self.image_state = None;
         self.cached_for = Some(ws_path.clone());
         self.cached_mode = PreviewMode::Diff;
         self.scroll = 0;
@@ -130,30 +142,69 @@ impl PreviewCache {
         selection: &Selection,
         workspace: &Workspace,
         assets: &HighlightAssets,
+        picker: &Picker,
     ) {
         match selection.ws_path() {
             Some(ws_path) => {
                 let abs = ws_path.to_absolute(workspace.root());
-                match files::read_file(&abs) {
-                    Ok(content) => {
-                        self.lines = assets.highlight(&content, ws_path.as_str());
-                        self.total_lines = self.lines.len();
-                        self.cached_for = Some(ws_path.clone());
-                        self.cached_mode = PreviewMode::FileContent;
-                        self.cached_mtime = std::fs::metadata(&abs).and_then(|m| m.modified()).ok();
-                        self.scroll = 0;
-                    }
-                    Err(e) => {
-                        self.lines = vec![Line::raw(format!("Error reading file: {}", e))];
-                        self.total_lines = 1;
-                        self.cached_for = Some(ws_path.clone());
-                        self.cached_mode = PreviewMode::FileContent;
-                        self.scroll = 0;
+                if files::is_image(&abs) {
+                    self.load_image(ws_path, &abs, picker);
+                } else {
+                    match files::read_file(&abs) {
+                        Ok(content) => {
+                            self.image_state = None;
+                            self.lines = assets.highlight(&content, ws_path.as_str());
+                            self.total_lines = self.lines.len();
+                            self.cached_for = Some(ws_path.clone());
+                            self.cached_mode = PreviewMode::FileContent;
+                            self.cached_mtime =
+                                std::fs::metadata(&abs).and_then(|m| m.modified()).ok();
+                            self.scroll = 0;
+                        }
+                        Err(e) => {
+                            self.image_state = None;
+                            self.lines =
+                                vec![Line::raw(format!("Error reading file: {}", e))];
+                            self.total_lines = 1;
+                            self.cached_for = Some(ws_path.clone());
+                            self.cached_mode = PreviewMode::FileContent;
+                            self.scroll = 0;
+                        }
                     }
                 }
             }
             None => {
                 *self = Self::empty();
+            }
+        }
+    }
+
+    fn load_image(&mut self, ws_path: &WsPath, abs_path: &Path, picker: &Picker) {
+        match image::ImageReader::open(abs_path)
+            .map_err(anyhow::Error::from)
+            .and_then(|reader| {
+                reader
+                    .with_guessed_format()
+                    .map_err(anyhow::Error::from)
+            })
+            .and_then(|reader| reader.decode().map_err(anyhow::Error::from))
+        {
+            Ok(dyn_img) => {
+                self.image_state = Some(picker.new_resize_protocol(dyn_img));
+                self.lines.clear();
+                self.diff_rows.clear();
+                self.total_lines = 0;
+                self.cached_for = Some(ws_path.clone());
+                self.cached_mode = PreviewMode::Image;
+                self.scroll = 0;
+            }
+            Err(e) => {
+                self.image_state = None;
+                self.lines = vec![Line::raw(format!("Error loading image: {}", e))];
+                self.total_lines = 1;
+                self.cached_for = Some(ws_path.clone());
+                self.cached_mode = PreviewMode::FileContent;
+                self.scroll = 0;
             }
         }
     }
@@ -176,6 +227,10 @@ impl PreviewCache {
 
     pub fn is_diff(&self) -> bool {
         self.cached_mode == PreviewMode::Diff
+    }
+
+    pub fn is_image(&self) -> bool {
+        self.cached_mode == PreviewMode::Image
     }
 
     /// Check if the cached file has been modified on disk. If so, invalidate.

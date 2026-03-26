@@ -319,8 +319,6 @@ fn draw_preview(frame: &mut Frame, app: &mut App, area: Rect) {
     app.preview_viewport_height = pv_height;
     app.preview_mut().clamp_scroll(pv_height);
 
-    let preview = app.preview();
-
     // Branch on selection, not on lines content — empty file is a valid loaded state
     if app.selection().ws_path().is_none() {
         let msg = Paragraph::new("No file selected").style(Style::default().fg(T::SUBTEXT));
@@ -330,7 +328,11 @@ fn draw_preview(frame: &mut Frame, app: &mut App, area: Rect) {
 
     let viewport_height = inner.height as usize;
 
-    if preview.is_diff() {
+    // Determine mode with minimal borrow scope
+    let is_diff = app.preview().is_diff();
+    let is_image = app.preview().is_image();
+
+    if is_diff {
         // Side-by-side diff rendering
         let half_width = inner.width / 2;
 
@@ -352,6 +354,7 @@ fn draw_preview(frame: &mut Frame, app: &mut App, area: Rect) {
             inner.height,
         );
 
+        let preview = app.preview();
         let left_lines: Vec<Line> = preview
             .diff_rows
             .iter()
@@ -382,8 +385,14 @@ fn draw_preview(frame: &mut Frame, app: &mut App, area: Rect) {
 
         frame.render_widget(Paragraph::new(left_lines), left_rect);
         frame.render_widget(Paragraph::new(right_lines), right_rect);
+    } else if is_image {
+        let image_widget = ratatui_image::StatefulImage::default();
+        if let Some(ref mut protocol) = app.preview_mut().image_state {
+            frame.render_stateful_widget(image_widget, inner, protocol);
+        }
     } else {
         // Normal file content with pre-computed syntax highlighting
+        let preview = app.preview();
         let lines: Vec<Line> = preview
             .lines
             .iter()

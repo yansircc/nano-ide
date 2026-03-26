@@ -2,9 +2,10 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use syntect::easy::HighlightLines;
 use syntect::highlighting::Style as SynStyle;
-use syntect::highlighting::{Theme, ThemeSet};
+use syntect::highlighting::Theme;
 use syntect::parsing::SyntaxSet;
 use syntect::util::LinesWithEndings;
+use two_face::theme::EmbeddedThemeName;
 
 pub struct HighlightAssets {
     pub syntax_set: SyntaxSet,
@@ -13,9 +14,9 @@ pub struct HighlightAssets {
 
 impl HighlightAssets {
     pub fn new() -> Self {
-        let syntax_set = SyntaxSet::load_defaults_newlines();
-        let theme_set = ThemeSet::load_defaults();
-        let theme = theme_set.themes["base16-ocean.dark"].clone();
+        let syntax_set = two_face::syntax::extra_newlines();
+        let theme_set = two_face::theme::extra();
+        let theme = theme_set.get(EmbeddedThemeName::Base16OceanDark).clone();
         Self { syntax_set, theme }
     }
 
